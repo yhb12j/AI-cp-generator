@@ -121,137 +121,149 @@ class PdfBuilder:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.font, self.font_bold = _register_fonts(settings.fonts_dir)
+        self._scale = 1.0
         self.styles = self._build_styles()
 
     # ---------------------------------------------------------------- стили
-    def _build_styles(self) -> dict[str, ParagraphStyle]:
+    def _build_styles(self, scale: float = 1.0) -> dict[str, ParagraphStyle]:
+        """Стили документа. scale < 1 включает компактную вёрстку."""
+
+        def fs(value: float) -> float:
+            return max(7.2, round(value * scale, 1))
+
+        def ld(value: float) -> float:
+            return max(9.2, round(value * scale, 1))
+
+        def sp(value: float) -> float:
+            return round(value * scale, 1)
+
         return {
             "brand": ParagraphStyle(
                 "brand",
                 fontName=self.font_bold,
-                fontSize=16,
-                leading=19,
+                fontSize=fs(16),
+                leading=ld(19),
                 textColor=NAVY,
             ),
             "brand_sub": ParagraphStyle(
                 "brand_sub",
                 fontName=self.font,
-                fontSize=7.5,
-                leading=10,
+                fontSize=fs(7.5),
+                leading=ld(10),
                 textColor=GREY,
             ),
             "doc_meta": ParagraphStyle(
                 "doc_meta",
                 fontName=self.font,
-                fontSize=8.5,
-                leading=12,
+                fontSize=fs(8.5),
+                leading=ld(12),
                 textColor=GREY,
                 alignment=TA_RIGHT,
             ),
             "title": ParagraphStyle(
                 "title",
                 fontName=self.font_bold,
-                fontSize=20,
-                leading=24,
+                fontSize=fs(20),
+                leading=ld(24),
                 textColor=NAVY,
-                spaceAfter=2,
+                spaceAfter=sp(1),
             ),
             "subtitle": ParagraphStyle(
                 "subtitle",
                 fontName=self.font,
-                fontSize=11,
-                leading=15,
+                fontSize=fs(10.5),
+                leading=ld(14),
                 textColor=ACCENT,
-                spaceAfter=8,
+                spaceAfter=sp(6),
             ),
             "h2": ParagraphStyle(
                 "h2",
                 fontName=self.font_bold,
-                fontSize=12.5,
-                leading=16,
+                fontSize=fs(12),
+                leading=ld(15),
                 textColor=NAVY,
-                spaceBefore=8,
-                spaceAfter=4,
+                spaceBefore=sp(7),
+                spaceAfter=sp(3),
             ),
             "body": ParagraphStyle(
                 "body",
                 fontName=self.font,
-                fontSize=9.6,
-                leading=13.6,
+                fontSize=fs(9.5),
+                leading=ld(13.2),
                 textColor=DARK,
                 alignment=TA_JUSTIFY,
             ),
             "body_tight": ParagraphStyle(
                 "body_tight",
                 fontName=self.font,
-                fontSize=9.2,
-                leading=13,
+                fontSize=fs(9.0),
+                leading=ld(12.6),
                 textColor=DARK,
             ),
             "bullet": ParagraphStyle(
                 "bullet",
                 fontName=self.font,
-                fontSize=9.6,
-                leading=14,
+                fontSize=fs(9.3),
+                leading=ld(13.2),
                 textColor=DARK,
                 leftIndent=11,
                 bulletIndent=2,
-                spaceAfter=2,
+                spaceAfter=sp(1),
             ),
             "label": ParagraphStyle(
                 "label",
                 fontName=self.font_bold,
-                fontSize=8.6,
-                leading=12,
+                fontSize=fs(8.5),
+                leading=ld(11.5),
                 textColor=NAVY,
             ),
             "value": ParagraphStyle(
                 "value",
                 fontName=self.font,
-                fontSize=9.2,
-                leading=12.5,
+                fontSize=fs(9.0),
+                leading=ld(12),
                 textColor=DARK,
             ),
             "th": ParagraphStyle(
                 "th",
                 fontName=self.font_bold,
-                fontSize=8.6,
-                leading=11,
+                fontSize=fs(8.4),
+                leading=ld(10.5),
                 textColor=WHITE,
             ),
             "td": ParagraphStyle(
                 "td",
                 fontName=self.font,
-                fontSize=8.8,
-                leading=12,
+                fontSize=fs(8.6),
+                leading=ld(11.5),
                 textColor=DARK,
             ),
             "td_bold": ParagraphStyle(
                 "td_bold",
                 fontName=self.font_bold,
-                fontSize=9.2,
-                leading=12,
+                fontSize=fs(9.0),
+                leading=ld(11.5),
                 textColor=NAVY,
             ),
             "cta": ParagraphStyle(
                 "cta",
                 fontName=self.font,
-                fontSize=9.3,
-                leading=13.0,
+                fontSize=fs(9.1),
+                leading=ld(12.4),
                 textColor=DARK,
             ),
             "small": ParagraphStyle(
                 "small",
                 fontName=self.font,
-                fontSize=7.8,
-                leading=10.2,
+                fontSize=fs(7.6),
+                leading=ld(10),
                 textColor=GREY,
             ),
             "signature": ParagraphStyle(
                 "signature",
                 fontName=self.font,
-                fontSize=9.2,
-                leading=13,
+                fontSize=fs(9.0),
+                leading=ld(12.4),
                 textColor=DARK,
             ),
         }
@@ -277,7 +289,32 @@ class PdfBuilder:
         proposal_no: str | None = None,
         created_at: datetime | None = None,
     ) -> bytes:
-        """Собрать PDF и вернуть его содержимое в виде байтов."""
+        """Собрать PDF. Если текст не влезает, вёрстка уплотняется до 1 страницы."""
+        data = b""
+        for scale in (1.0, 0.94, 0.88):
+            self._scale = scale
+            self.styles = self._build_styles(scale)
+            data, pages = self._render(
+                client,
+                content,
+                proposal_no=proposal_no,
+                created_at=created_at,
+            )
+            if pages <= 1:
+                break
+        self._scale = 1.0
+        self.styles = self._build_styles(1.0)
+        return data
+
+    def _render(
+        self,
+        client: Client,
+        content: ProposalContent,
+        *,
+        proposal_no: str | None = None,
+        created_at: datetime | None = None,
+    ) -> tuple[bytes, int]:
+        """Отрисовать один вариант документа и вернуть PDF и число страниц."""
         now = created_at or datetime.now()
         number = proposal_no or f"КП-{now:%Y%m%d-%H%M%S}"
         seller = self.settings.seller
@@ -288,8 +325,8 @@ class PdfBuilder:
             pagesize=A4,
             leftMargin=20 * mm,
             rightMargin=20 * mm,
-            topMargin=16 * mm,
-            bottomMargin=19 * mm,
+            topMargin=15 * mm,
+            bottomMargin=18 * mm,
             title=f"Коммерческое предложение — {client.company_name}",
             author=seller.name,
             subject="Коммерческое предложение",
@@ -328,7 +365,11 @@ class PdfBuilder:
         story.append(header)
         story.append(
             HRFlowable(
-                width="100%", thickness=1.2, color=ACCENT, spaceBefore=6, spaceAfter=12
+                width="100%",
+                thickness=1.2,
+                color=ACCENT,
+                spaceBefore=5 * self._scale,
+                spaceAfter=9 * self._scale,
             )
         )
 
@@ -365,20 +406,20 @@ class PdfBuilder:
                     ("BOX", (0, 0), (-1, -1), 0.6, BORDER),
                     ("INNERGRID", (0, 0), (-1, -1), 0.6, BORDER),
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3 * self._scale),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * self._scale),
                 ]
             )
         )
-        story.append(Spacer(1, 4))
+        story.append(Spacer(1, 3 * self._scale))
         story.append(client_table)
 
         # Текстовые разделы
         story.append(Paragraph("1. Ваша задача", self.styles["h2"]))
         story.append(self._paragraph(content.greeting, "body"))
-        story.append(Spacer(1, 4))
+        story.append(Spacer(1, 2 * self._scale))
         story.append(self._paragraph(content.needs_summary, "body"))
 
         story.append(Paragraph("2. Предлагаемое решение", self.styles["h2"]))
@@ -386,7 +427,7 @@ class PdfBuilder:
 
         story.append(Paragraph("3. Состав и стоимость работ", self.styles["h2"]))
         story.append(self._items_table(content))
-        story.append(Spacer(1, 3))
+        story.append(Spacer(1, 2 * self._scale))
         story.append(
             Paragraph(
                 f'<font color="#6B7A8C">Итоговая стоимость: </font>'
@@ -398,11 +439,11 @@ class PdfBuilder:
         story.append(Paragraph("4. Почему это выгодно", self.styles["h2"]))
         story.append(self._benefits_block(content.benefits))
 
-        story.append(Spacer(1, 6))
+        story.append(Spacer(1, 4 * self._scale))
         story.append(self._closing_block(content.call_to_action))
 
         doc.build(story, canvasmaker=self._canvas_factory())
-        return buffer.getvalue()
+        return buffer.getvalue(), doc.page
 
     def _closing_block(self, text: str) -> Table:
         """Призыв к действию и подпись в одной строке, чтобы не рвать страницу."""
@@ -432,7 +473,7 @@ class PdfBuilder:
                     ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
                     ("LEFTPADDING", (0, 0), (0, 0), 0),
                     ("RIGHTPADDING", (0, 0), (0, 0), 0),
-                    ("LEFTPADDING", (1, 0), (1, 0), 8),
+                    ("LEFTPADDING", (1, 0), (1, 0), 6 * self._scale),
                     ("RIGHTPADDING", (1, 0), (1, 0), 0),
                     ("TOPPADDING", (0, 0), (-1, -1), 0),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
@@ -490,10 +531,10 @@ class PdfBuilder:
             ("BOX", (0, 0), (-1, -1), 0.6, BORDER),
             ("INNERGRID", (0, 0), (-1, -1), 0.5, BORDER),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 3 * self._scale),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * self._scale),
             ("SPAN", (0, -1), (2, -1)),
             ("BACKGROUND", (0, -1), (-1, -1), LIGHT),
         ]
@@ -548,8 +589,8 @@ class PdfBuilder:
                     ("LINEBEFORE", (0, 0), (0, -1), 3, ACCENT),
                     ("LEFTPADDING", (0, 0), (-1, -1), 10),
                     ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-                    ("TOPPADDING", (0, 0), (-1, -1), 6),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5 * self._scale),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5 * self._scale),
                 ]
             )
         )
