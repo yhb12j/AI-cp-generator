@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 from src.ai_generator import ProposalGenerator
@@ -131,3 +132,43 @@ def test_dry_run_does_not_require_api_key(settings: Settings):
 
     assert content.used_fallback is True
     assert meta.model == "fallback"
+
+
+def test_client_uses_proxyapi_base_url(settings: Settings, monkeypatch):
+    import openai
+
+    captured: dict[str, object] = {}
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
+    proxy_settings = replace(
+        settings,
+        openai_api_key="sk-proxy",
+        openai_base_url="https://api.proxyapi.ru/openai/v1",
+    )
+    generator = ProposalGenerator(proxy_settings, dry_run=True)
+
+    generator._get_client()
+
+    assert captured["base_url"] == "https://api.proxyapi.ru/openai/v1"
+    assert captured["api_key"] == "sk-proxy"
+
+
+def test_client_uses_default_base_url_when_not_set(settings: Settings, monkeypatch):
+    import openai
+
+    captured: dict[str, object] = {}
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+    monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
+    generator = ProposalGenerator(settings, dry_run=True)
+
+    generator._get_client()
+
+    assert "base_url" not in captured

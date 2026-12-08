@@ -79,6 +79,23 @@ OPENAI_API_KEY=sk-...
 OPENAI_MODEL=gpt-4o-mini
 ```
 
+### Подключение через ProxyAPI
+
+Проект работает с OpenAI-совместимыми API, поэтому вместо прямого OpenAI можно
+использовать российский сервис [ProxyAPI](https://proxyapi.ru). Возьмите ключ в
+личном кабинете ProxyAPI и укажите его вместе с базовым адресом:
+
+```env
+OPENAI_API_KEY=<ключ ProxyAPI>
+OPENAI_BASE_URL=https://api.proxyapi.ru/openai/v1
+OPENAI_MODEL=gpt-4o-mini
+```
+
+`OPENAI_BASE_URL` передаётся в клиент OpenAI как `base_url`. Если переменная не
+задана или пуста, используется стандартный адрес OpenAI
+(`https://api.openai.com/v1`). Название модели всегда берётся из `OPENAI_MODEL`,
+поэтому через ProxyAPI можно выбрать любую поддерживаемую им модель.
+
 Проверка без обращения к API (ключ не нужен):
 
 ```bash

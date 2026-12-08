@@ -133,10 +133,14 @@ class ProposalGenerator:
             )
         from openai import OpenAI
 
-        self._client = OpenAI(
-            api_key=self.settings.openai_api_key,
-            timeout=self.settings.openai_timeout,
-        )
+        client_kwargs: dict[str, object] = {
+            "api_key": self.settings.openai_api_key,
+            "timeout": self.settings.openai_timeout,
+        }
+        if self.settings.openai_base_url:
+            client_kwargs["base_url"] = self.settings.openai_base_url
+
+        self._client = OpenAI(**client_kwargs)
         return self._client
 
     def _build_user_prompt(self, client: Client) -> str:

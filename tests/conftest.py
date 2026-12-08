@@ -15,6 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 def settings(tmp_path: Path) -> Settings:
     return Settings(
         openai_api_key="sk-test",
+        openai_base_url="",
         openai_model="gpt-4o-mini",
         openai_max_tokens=800,
         openai_temperature=0.5,

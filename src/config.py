@@ -58,6 +58,7 @@ class Settings:
     """Полный набор настроек приложения."""
 
     openai_api_key: str
+    openai_base_url: str
     openai_model: str
     openai_max_tokens: int
     openai_temperature: float
@@ -82,6 +83,7 @@ def load_settings() -> Settings:
     )
     return Settings(
         openai_api_key=os.getenv("OPENAI_API_KEY", "").strip(),
+        openai_base_url=os.getenv("OPENAI_BASE_URL", "").strip(),
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         openai_max_tokens=_env_int("OPENAI_MAX_TOKENS", 1200),
         openai_temperature=_env_float("OPENAI_TEMPERATURE", 0.6),
